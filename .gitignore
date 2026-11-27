@@ -1,0 +1,41 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Raw, commercial, and intermediate data (never commit)
+data/
+outputs/
+*.parquet
+*.feather
+*.csv
+*.tsv
+*.xlsx
+*.xls
+*.json
+*.nc
+*.tif
+*.tiff
+*.shp
+*.dbf
+*.shx
+*.gpkg
+*.geojson
+*.npz
+*.npy
+*.pkl
+*.pickle
+*.joblib
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs and local IDE files
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
