@@ -114,23 +114,24 @@ def storm_structured_shuffle(
     storm_id: np.ndarray,
     rng: np.random.Generator,
 ) -> np.ndarray:
-    """Permute storm-system means across storms and deviations within each storm independently."""
+    """Permute storm-system means across storms and rows jointly within each storm."""
+    arr = np.asarray(x_block, dtype=np.float64)
     _, inv = np.unique(storm_id, return_inverse=True)
     n_storms = int(inv.max()) + 1
     counts = np.bincount(inv, minlength=n_storms).astype(np.float64)
-    out = np.empty_like(x_block, dtype=np.float64)
+
+    means = np.column_stack(
+        [np.bincount(inv, weights=arr[:, col], minlength=n_storms) / counts for col in range(arr.shape[1])]
+    )
+    dev = arr - means[inv]
+    shuffled_dev = dev.copy()
+    for s in range(n_storms):
+        idx = np.flatnonzero(inv == s)
+        if idx.size > 1:
+            shuffled_dev[idx] = dev[rng.permutation(idx)]
 
     perm_storms = rng.permutation(n_storms)
-    for col in range(x_block.shape[1]):
-        v = x_block[:, col].astype(np.float64)
-        means = np.bincount(inv, weights=v, minlength=n_storms) / counts
-        dev = v - means[inv]
-        shuffled_dev = dev.copy()
-        for s in range(n_storms):
-            idx = np.flatnonzero(inv == s)
-            shuffled_dev[idx] = rng.permutation(dev[idx])
-        out[:, col] = means[perm_storms][inv] + shuffled_dev
-    return out
+    return means[perm_storms][inv] + shuffled_dev
 
 
 def within_storm_outage_partial_r(

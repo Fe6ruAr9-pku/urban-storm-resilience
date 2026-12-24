@@ -29,7 +29,8 @@ This repository provides clean, self-contained reference implementations of the 
   - **Federal disaster declarations**: OpenFEMA Disaster Declarations Summaries v2 (`https://www.fema.gov/openfema-data-page/disaster-declarations-summaries-v2`)
   - **National Risk Index (NRI)**: FEMA (`https://hazards.fema.gov/nri/data-resources`)
   - **Social Vulnerability Index (SVI)**: CDC/ATSDR (`https://doi.org/10.2202/1547-7355.1792`)
-  - **2020 Census population, 2018–2022 American Community Survey median household income, and 2023 CBSA delineations**: U.S. Census Bureau (`https://www.census.gov/geographies/reference-files/time-series/demo/metro-micro/delineation-files.html`)
+  - **2020 Census population and 2023 CBSA delineations**: U.S. Census Bureau (`https://www.census.gov/geographies/reference-files/time-series/demo/metro-micro/delineation-files.html`)
+  - **Median household income (2018–2022, 2020 interpolated; areas with population >= 65,000)**: U.S. Census Bureau American Community Survey 1-Year Estimates, Table B19013 (`https://www.census.gov/programs-surveys/acs/data/data-via-api.html`)
 
 ## Environment setup
 

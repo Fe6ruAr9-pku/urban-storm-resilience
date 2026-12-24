@@ -75,12 +75,32 @@ def within_storm_standardized_trait_regression(
     trait: np.ndarray,
     weather_controls: np.ndarray,
     storm_id: np.ndarray,
+    city_id: np.ndarray | None = None,
 ) -> Dict[str, float]:
-    """Regress standardized disruption on a standardized city trait within storms."""
-    y_std = (disruption - np.mean(disruption)) / np.std(disruption, ddof=0)
-    t_std = (trait - np.mean(trait)) / np.std(trait, ddof=0)
-    x_mat = np.column_stack([t_std, weather_controls]) if weather_controls.size else t_std[:, None]
-    beta, se, p_vals, n_storms = _cluster_ols_within_storm(y_std, x_mat, storm_id)
+    """Regress standardized disruption on a standardized city trait within storms.
+
+    When ``city_id`` is provided (for time-invariant city predictors), the predictor is
+    standardized across unique cities in the post-singleton estimation sample (``ddof=1``);
+    otherwise it is standardized across events (``ddof=1``).
+    """
+    _, inv, counts = np.unique(storm_id, return_inverse=True, return_counts=True)
+    keep = counts[inv] >= 2
+    y_k = np.asarray(disruption, dtype=np.float64)[keep]
+    t_k = np.asarray(trait, dtype=np.float64)[keep]
+    w_k = np.asarray(weather_controls, dtype=np.float64)[keep] if weather_controls.size else np.empty((len(y_k), 0))
+    s_k = np.asarray(storm_id)[keep]
+
+    y_std = (y_k - np.mean(y_k)) / np.std(y_k, ddof=1)
+    if city_id is not None:
+        c_k = np.asarray(city_id)[keep]
+        _, first_idx = np.unique(c_k, return_index=True)
+        c_vals = t_k[first_idx]
+        t_std = (t_k - np.mean(c_vals)) / np.std(c_vals, ddof=1)
+    else:
+        t_std = (t_k - np.mean(t_k)) / np.std(t_k, ddof=1)
+
+    x_mat = np.column_stack([t_std, w_k]) if w_k.size else t_std[:, None]
+    beta, se, p_vals, n_storms = _cluster_ols_within_storm(y_std, x_mat, s_k)
     crit = float(stats.t.ppf(0.975, df=max(n_storms - 1, 1)))
     return {
         "coef_sd_per_sd": float(beta[0]),
@@ -88,6 +108,7 @@ def within_storm_standardized_trait_regression(
         "ci95_lo": float(beta[0] - crit * se[0]),
         "ci95_hi": float(beta[0] + crit * se[0]),
         "p_value": float(p_vals[0]),
+        "n_events": int(len(y_k)),
         "n_storms": int(n_storms),
     }
 

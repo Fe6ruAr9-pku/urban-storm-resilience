@@ -243,12 +243,16 @@ def verify_traits_targeting_and_outage_tiers() -> None:
     null_trait = rng.normal(0.0, 1.0, size=n)
     protective_trait = rng.normal(0.0, 1.0, size=n)
 
-    # 1. Standardized within-storm trait sweep
+    # 1. Standardized within-storm trait sweep (including city-level standardization)
+    city_ids = np.tile(np.arange(per_storm), n_storms)
+    city_trait = rng.normal(0.0, 1.0, size=per_storm)[city_ids]
     y_trait = storm_fe + 200.0 * weather[:, 0] - 180.0 * protective_trait + rng.normal(0.0, 150.0, size=n)
     res_null = within_storm_standardized_trait_regression(y_trait, null_trait, weather, storm_id)
     res_prot = within_storm_standardized_trait_regression(y_trait, protective_trait, weather, storm_id)
+    res_city = within_storm_standardized_trait_regression(y_trait, city_trait, weather, storm_id, city_id=city_ids)
     assert res_null["p_value"] > 0.05
     assert res_prot["coef_sd_per_sd"] < -0.25 and res_prot["p_value"] < 0.001
+    assert np.isfinite(res_city["coef_sd_per_sd"]) and res_city["n_events"] == n
 
     # 2. Operational worst-20% targeting hit rates
     hit_rand = worst_quintile_targeting_hit_rate(null_trait, y_trait, storm_id, n_boot=250, seed=1)
