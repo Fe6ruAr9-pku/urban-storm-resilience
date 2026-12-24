@@ -1,1 +1,1 @@
-"""Core statistical estimators for urban storm resilience analysis."""
+# Core estimators for urban storm disruption analysis.

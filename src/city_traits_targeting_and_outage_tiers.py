@@ -1,28 +1,10 @@
-"""Within-storm city-trait sweep, worst-quintile targeting, and outage-duration cliffs.
-
-Implements Methods ("City traits, targeting and outage tiers") and Supplementary
-Tables S15 and S16:
-  - Standardized within-storm regressions of urban disruption on static and historical
-    city predictors with storm-system fixed effects, meteorological controls, and
-    storm-clustered standard errors (Fig. 2d; Supplementary Table S15 Part A);
-  - Operational worst-20% next-storm targeting hit rates with storm-system bootstrap
-    confidence intervals benchmarked against the 20% random baseline (Fig. 2e;
-    Supplementary Table S15 Part B);
-  - Excess customer outage-hour bin summaries and storm-fixed-effect tier regressions
-    controlling for full meteorological severity to isolate nonlinear collapse past
-    24-hour power outages (Fig. 4b; Supplementary Table S16).
-"""
-
-from __future__ import annotations
-
-from typing import Dict, List, Sequence, Tuple
+# Within-storm city-predictor regressions, worst-20% hit rates, and outage-duration tiers.
 
 import numpy as np
 from scipy import stats
 
 
-def _demean_by_group(arr: np.ndarray, inv: np.ndarray, n_groups: int) -> np.ndarray:
-    """Demean a 1D or 2D array within group indices ``inv``."""
+def _demean_by_group(arr, inv, n_groups):
     counts = np.bincount(inv, minlength=n_groups).astype(np.float64)
     if arr.ndim == 1:
         means = np.bincount(inv, weights=arr, minlength=n_groups) / counts
@@ -34,12 +16,8 @@ def _demean_by_group(arr: np.ndarray, inv: np.ndarray, n_groups: int) -> np.ndar
     return out
 
 
-def _cluster_ols_within_storm(
-    y: np.ndarray,
-    x_mat: np.ndarray,
-    storm_id: np.ndarray,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray, int]:
-    """Fit within-storm fixed-effects OLS with CR1 storm-clustered standard errors."""
+def _cluster_ols_within_storm(y, x_mat, storm_id):
+    """Within-storm fixed-effects OLS with CR1 storm-clustered SEs."""
     _, inv, counts = np.unique(storm_id, return_inverse=True, return_counts=True)
     keep = counts[inv] >= 2
     y_k = np.asarray(y, dtype=np.float64)[keep]
@@ -71,17 +49,16 @@ def _cluster_ols_within_storm(
 
 
 def within_storm_standardized_trait_regression(
-    disruption: np.ndarray,
-    trait: np.ndarray,
-    weather_controls: np.ndarray,
-    storm_id: np.ndarray,
-    city_id: np.ndarray | None = None,
-) -> Dict[str, float]:
-    """Regress standardized disruption on a standardized city trait within storms.
+    disruption,
+    trait,
+    weather_controls,
+    storm_id,
+    city_id=None,
+):
+    """Standardized within-storm regression on a single city predictor.
 
-    When ``city_id`` is provided (for time-invariant city predictors), the predictor is
-    standardized across unique cities in the post-singleton estimation sample (``ddof=1``);
-    otherwise it is standardized across events (``ddof=1``).
+    Static predictors are standardized across unique cities when city_id is given;
+    event-varying predictors are standardized across events.
     """
     _, inv, counts = np.unique(storm_id, return_inverse=True, return_counts=True)
     keep = counts[inv] >= 2
@@ -114,19 +91,19 @@ def within_storm_standardized_trait_regression(
 
 
 def worst_quintile_targeting_hit_rate(
-    risk_score: np.ndarray,
-    realized_disruption: np.ndarray,
-    storm_id: np.ndarray,
-    quantile: float = 0.80,
-    n_boot: int = 500,
-    seed: int = 20261216,
-) -> Dict[str, float]:
-    """Compute operational top-quintile hit rate with storm-system bootstrap 95% CI."""
+    risk_score,
+    realized_disruption,
+    storm_id,
+    quantile=0.80,
+    n_boot=500,
+    seed=20261104,
+):
+    """Share of top-quintile flagged city-storm events landing in the worst fifth."""
     score = np.asarray(risk_score, dtype=np.float64)
     outcome = np.asarray(realized_disruption, dtype=np.float64)
     storms = np.unique(storm_id)
 
-    def _hit_rate(sc: np.ndarray, out: np.ndarray) -> float:
+    def _hit_rate(sc, out):
         flagged = sc >= np.quantile(sc, quantile)
         worst = out >= np.quantile(out, quantile)
         return float(100.0 * np.mean(worst[flagged])) if np.any(flagged) else np.nan
@@ -149,20 +126,20 @@ def worst_quintile_targeting_hit_rate(
 
 
 def outage_duration_bin_summary(
-    disruption: np.ndarray,
-    excess_outage_hours: np.ndarray,
-    storm_id: np.ndarray,
-    edges: Sequence[float] = (-np.inf, 0.25, 1.0, 4.0, 12.0, 24.0, np.inf),
-    labels: Sequence[str] = ("<0.25 h", "0.25-1 h", "1-4 h", "4-12 h", "12-24 h", ">24 h"),
-    min_events: int = 10,
-    n_boot: int = 500,
-    seed: int = 20261216,
-) -> List[Dict[str, float | str | int]]:
-    """Summarize storm disruption across excess power-outage duration bins."""
+    disruption,
+    excess_outage_hours,
+    storm_id,
+    edges=(-np.inf, 0.25, 1.0, 4.0, 12.0, 24.0, np.inf),
+    labels=("<0.25 h", "0.25-1 h", "1-4 h", "4-12 h", "12-24 h", ">24 h"),
+    min_events=10,
+    n_boot=500,
+    seed=20261104,
+):
+    """Mean, median, and storm-bootstrap 95% CI by excess power-outage duration bin."""
     y = np.asarray(disruption, dtype=np.float64)
     h = np.asarray(excess_outage_hours, dtype=np.float64)
     rng = np.random.default_rng(seed)
-    rows: List[Dict[str, float | str | int]] = []
+    rows = []
 
     for lo_e, hi_e, lab in zip(edges[:-1], edges[1:], labels):
         mask = (h >= lo_e) & (h < hi_e)
@@ -176,42 +153,33 @@ def outage_duration_bin_summary(
         b_means = np.empty(n_boot, dtype=np.float64)
         for b in range(n_boot):
             pick = rng.integers(0, len(uniq_s), size=len(uniq_s))
-            sample = np.concatenate([by_s[i] for i in pick])
-            b_means[b] = float(np.mean(sample))
-        rows.append(
-            {
-                "outage_bin": lab,
-                "n_events": n_ev,
-                "n_storms": int(len(uniq_s)),
-                "mean_loss_min": float(np.mean(yb)),
-                "ci95_lo_min": float(np.percentile(b_means, 2.5)),
-                "ci95_hi_min": float(np.percentile(b_means, 97.5)),
-                "median_loss_min": float(np.median(yb)),
-            }
-        )
+            b_means[b] = float(np.mean(np.concatenate([by_s[i] for i in pick])))
+        rows.append({
+            "outage_bin": lab,
+            "n_events": n_ev,
+            "n_storms": int(len(uniq_s)),
+            "mean_loss_min": float(np.mean(yb)),
+            "ci95_lo_min": float(np.percentile(b_means, 2.5)),
+            "ci95_hi_min": float(np.percentile(b_means, 97.5)),
+            "median_loss_min": float(np.median(yb)),
+        })
     return rows
 
 
-def outage_duration_tier_falsification(
-    disruption: np.ndarray,
-    excess_outage_hours: np.ndarray,
-    weather_controls: np.ndarray,
-    storm_id: np.ndarray,
-) -> Dict[str, Dict[str, float]]:
-    """Estimate within-storm outage-tier effects (0.25-4, 4-24, >24 h vs <0.25 h) after weather controls."""
+def outage_duration_tier_falsification(disruption, excess_outage_hours, weather_controls, storm_id):
+    """Within-storm regression on outage tiers (0.25-4, 4-24, >24 h vs <0.25 h) with weather controls."""
     h = np.asarray(excess_outage_hours, dtype=np.float64)
-    t_mod = ((h >= 0.25) & (h < 4.0)).astype(np.float64)
-    t_high = ((h >= 4.0) & (h < 24.0)).astype(np.float64)
-    t_ext = (h >= 24.0).astype(np.float64)
-
-    x_tiers = np.column_stack([t_mod, t_high, t_ext])
+    x_tiers = np.column_stack([
+        ((h >= 0.25) & (h < 4.0)).astype(np.float64),
+        ((h >= 4.0) & (h < 24.0)).astype(np.float64),
+        (h >= 24.0).astype(np.float64),
+    ])
     x_full = np.column_stack([x_tiers, weather_controls]) if weather_controls.size else x_tiers
     beta, se, p_vals, n_storms = _cluster_ols_within_storm(disruption, x_full, storm_id)
     crit = float(stats.t.ppf(0.975, df=max(n_storms - 1, 1)))
 
-    names = ("tier_025_4", "tier_4_24", "tier_gt24")
-    out: Dict[str, Dict[str, float]] = {}
-    for idx, name in enumerate(names):
+    out = {}
+    for idx, name in enumerate(("tier_025_4", "tier_4_24", "tier_gt24")):
         out[name] = {
             "coef_min": float(beta[idx]),
             "se_min": float(se[idx]),

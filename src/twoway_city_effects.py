@@ -1,32 +1,15 @@
-"""Two-way city and storm fixed effects with sparse-graph empirical Bayes shrinkage.
-
-Implements Methods ("City climate and two-way city effects", Eq. 7) and
-Supplementary Methods S12:
-  - Connected components of the bipartite city-storm incidence graph;
-  - Exact within-storm projection and eigen-decomposed inversion of the city
-    normal equations, yielding both city fixed effects gamma_c and their
-    sparse-graph sampling variances sigma_c^2 (accounting for limited mobility);
-  - Empirical Bayes shrinkage tilde_gamma_c = hat_gamma_c * v / (v + sigma_c^2);
-  - Pair-rule cluster alternating split keeping near same-city events in one set.
-"""
-
-from __future__ import annotations
-
-from typing import Dict, Hashable, Tuple
+# Two-way city and storm fixed effects with sparse-graph empirical Bayes shrinkage.
 
 import numpy as np
 import pandas as pd
 from scipy.sparse.csgraph import connected_components
 
 
-def bipartite_connected_components(
-    storm_id: np.ndarray,
-    city_id: np.ndarray,
-) -> Dict[Hashable, int]:
-    """Identify connected components of the bipartite city-storm graph."""
-    parent: Dict[Tuple[str, Hashable], Tuple[str, Hashable]] = {}
+def bipartite_connected_components(storm_id, city_id):
+    """Connected components of the bipartite city-storm incidence graph."""
+    parent = {}
 
-    def find(node: Tuple[str, Hashable]) -> Tuple[str, Hashable]:
+    def find(node):
         while parent.setdefault(node, node) != node:
             parent[node] = parent[parent[node]]
             node = parent[node]
@@ -42,20 +25,15 @@ def bipartite_connected_components(
     return {c: comp_map[r] for c, r in roots.items()}
 
 
-def fit_twoway_city_effects(
-    y: np.ndarray,
-    x_sev: np.ndarray,
-    storm_id: np.ndarray,
-    city_id: np.ndarray,
-) -> Tuple[np.ndarray, Dict[Hashable, float], float, Dict[Hashable, float]]:
-    """Estimate y = X*beta + gamma_c + delta_s + eps and exact sparse-graph sampling variances."""
+def fit_twoway_city_effects(y, x_sev, storm_id, city_id):
+    """Estimate y = X*beta + gamma_c + delta_s + eps and sparse-graph variances sigma_c^2."""
     si, su = pd.factorize(pd.Series(storm_id))
     ci, cu = pd.factorize(pd.Series(city_id))
     ns, nc = len(su), len(cu)
     cs = np.bincount(si, minlength=ns).astype(np.float64)
     cc = np.bincount(ci, minlength=nc).astype(np.float64)
 
-    def smean(vec: np.ndarray) -> np.ndarray:
+    def smean(vec):
         return (np.bincount(si, weights=vec, minlength=ns) / cs)[si]
 
     yt = y.astype(np.float64) - smean(y.astype(np.float64))
@@ -71,7 +49,7 @@ def fit_twoway_city_effects(
     np.add.at(w_inc, (ci, si), 1.0)
     m0 = np.diag(cc) - (w_inc / cs) @ w_inc.T
 
-    def pinv_sym(mat: np.ndarray) -> np.ndarray:
+    def pinv_sym(mat):
         eigvals, eigvecs = np.linalg.eigh(0.5 * (mat + mat.T))
         tol = 1e-9 * max(float(eigvals.max()), 1.0)
         inv = np.where(eigvals > tol, 1.0 / np.where(eigvals > tol, eigvals, 1.0), 0.0)
@@ -89,8 +67,7 @@ def fit_twoway_city_effects(
             bk = np.linalg.lstsq(a_mat, rhs, rcond=None)[0]
         gamma = p0 @ (qy - bm @ bk)
         xtx_inv_bmt = np.linalg.lstsq(xt.T @ xt, bm.T, rcond=None)[0]
-        mx = m0 - bm @ xtx_inv_bmt
-        v_mat = pinv_sym(mx)
+        v_mat = pinv_sym(m0 - bm @ xtx_inv_bmt)
     else:
         bk = np.zeros(0, dtype=np.float64)
         gamma = p0 @ qy
@@ -112,20 +89,14 @@ def fit_twoway_city_effects(
         var_g[idx] = np.diag(vk) - 2.0 * vw + float(w_c @ vw)
 
     resid = yt - (xt @ bk if xt.shape[1] > 0 else 0.0) - gamma[ci] + smean(gamma[ci])
-    n_comp = len(set(comp_arr))
-    df = max(len(y) - ns - nc + n_comp - int(keep.sum()), 1)
+    df = max(len(y) - ns - nc + len(set(comp_arr)) - int(keep.sum()), 1)
     sigma2 = float(np.sum(resid ** 2) / df)
 
-    gamma_dict = dict(zip(cu, gamma.tolist()))
-    var_dict = dict(zip(cu, (sigma2 * np.maximum(var_g, 0.0)).tolist()))
-    return beta, gamma_dict, sigma2, var_dict
+    return beta, dict(zip(cu, gamma.tolist())), sigma2, dict(zip(cu, (sigma2 * np.maximum(var_g, 0.0)).tolist()))
 
 
-def empirical_bayes_shrinkage(
-    gamma_hat: Dict[Hashable, float],
-    sampling_var: Dict[Hashable, float],
-) -> Tuple[Dict[Hashable, float], float]:
-    """Apply Morris empirical Bayes shrinkage using sparse-graph sampling variances."""
+def empirical_bayes_shrinkage(gamma_hat, sampling_var):
+    """Shrink city effects using their sparse-graph sampling variances."""
     cities = list(gamma_hat.keys())
     g_vec = np.array([gamma_hat[c] for c in cities], dtype=np.float64)
     s_vec = np.array([sampling_var[c] for c in cities], dtype=np.float64)
@@ -136,17 +107,12 @@ def empirical_bayes_shrinkage(
     return dict(zip(cities, shrunk.tolist())), v_prior
 
 
-def alternating_cluster_split(
-    city_id: np.ndarray,
-    start_day: np.ndarray,
-    near_matrix: np.ndarray,
-) -> np.ndarray:
-    """Group linked near same-city events into clusters and alternate clusters between halves."""
+def alternating_cluster_split(city_id, start_day, near_matrix):
+    """Keep near same-city events in one cluster and alternate clusters across halves."""
     side = np.zeros(len(city_id), dtype=int)
     for c in np.unique(city_id):
         idx = np.flatnonzero(city_id == c)
-        sub = near_matrix[np.ix_(idx, idx)]
-        n_comp, labels = connected_components(sub, directed=False)
+        n_comp, labels = connected_components(near_matrix[np.ix_(idx, idx)], directed=False)
         first_day = np.array([start_day[idx][labels == k].min() for k in range(n_comp)])
         order = np.empty(n_comp, dtype=int)
         order[np.lexsort((np.arange(n_comp), first_day))] = np.arange(n_comp)
