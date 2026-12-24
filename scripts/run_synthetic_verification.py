@@ -1,12 +1,14 @@
 """End-to-end synthetic verification suite (zero real or commercial data).
 
 Generates purely synthetic multi-city storm panels with known ground-truth parameters
-and verifies all five methodological modules in ``src/``:
+and verifies all six methodological modules in ``src/``:
   1. Synthetic control weights, blinded pre-storm gates, and bootstrap acute loss;
   2. Pre-event-baseline metrics and leave-one-year-out shock calibration;
   3. Within-storm cross-half repeatability under both null and true-trait regimes;
   4. Storm-grouped cross-validation share S, outage mediation, and exposure stock H_e;
-  5. Exact two-way city fixed effects, sparse-graph variances, and EB shrinkage.
+  5. Exact two-way city fixed effects, sparse-graph variances, and EB shrinkage;
+  6. Within-storm standardized trait regressions, worst-20% targeting hit rates,
+     and nonlinear >24-hour power-outage duration tier falsification.
 """
 
 from __future__ import annotations
@@ -21,6 +23,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.baseline_metrics import compute_pre_event_metrics, leave_one_year_out_exceedance
+from src.city_traits_targeting_and_outage_tiers import (
+    outage_duration_bin_summary,
+    outage_duration_tier_falsification,
+    within_storm_standardized_trait_regression,
+    worst_quintile_targeting_hit_rate,
+)
 from src.cross_validation_and_outages import (
     recent_exposure_stock,
     storm_grouped_cv_with_jackknife,
@@ -225,12 +233,64 @@ def verify_twoway_city_effects() -> None:
     print(f"[PASS] twoway_city_effects: beta={np.round(beta, 2)}, EB corr={corr:.3f}, sigma2={sigma2:.3f}, cluster split valid")
 
 
+def verify_traits_targeting_and_outage_tiers() -> None:
+    rng = np.random.default_rng(606)
+    n_storms, per_storm = 40, 12
+    n = n_storms * per_storm
+    storm_id = np.repeat(np.arange(n_storms), per_storm)
+    storm_fe = rng.normal(0.0, 300.0, size=n_storms)[storm_id]
+    weather = rng.normal(0.0, 1.0, size=(n, 2))
+    null_trait = rng.normal(0.0, 1.0, size=n)
+    protective_trait = rng.normal(0.0, 1.0, size=n)
+
+    # 1. Standardized within-storm trait sweep
+    y_trait = storm_fe + 200.0 * weather[:, 0] - 180.0 * protective_trait + rng.normal(0.0, 150.0, size=n)
+    res_null = within_storm_standardized_trait_regression(y_trait, null_trait, weather, storm_id)
+    res_prot = within_storm_standardized_trait_regression(y_trait, protective_trait, weather, storm_id)
+    assert res_null["p_value"] > 0.05
+    assert res_prot["coef_sd_per_sd"] < -0.25 and res_prot["p_value"] < 0.001
+
+    # 2. Operational worst-20% targeting hit rates
+    hit_rand = worst_quintile_targeting_hit_rate(null_trait, y_trait, storm_id, n_boot=250, seed=1)
+    hit_sig = worst_quintile_targeting_hit_rate(storm_fe + 200.0 * weather[:, 0] - 180.0 * protective_trait, y_trait, storm_id, n_boot=250, seed=2)
+    assert 10.0 <= hit_rand["hit_rate_pct"] <= 32.0
+    assert hit_sig["hit_rate_pct"] > 60.0 and hit_sig["ci95_lo_pct"] > 45.0
+
+    # 3. Nonlinear >24 h power-outage cliff after full weather controls
+    outage_h = np.concatenate(
+        [
+            rng.uniform(0.0, 0.20, size=int(0.50 * n)),
+            rng.uniform(0.30, 3.50, size=int(0.20 * n)),
+            rng.uniform(5.0, 22.0, size=int(0.15 * n)),
+            rng.uniform(25.0, 72.0, size=n - int(0.85 * n)),
+        ]
+    )
+    rng.shuffle(outage_h)
+    y_cliff = (
+        storm_fe
+        + 350.0 * weather[:, 0]
+        + 500.0 * (outage_h >= 24.0)
+        + rng.normal(0.0, 180.0, size=n)
+    )
+    bins = outage_duration_bin_summary(y_cliff, outage_h, storm_id, min_events=10, n_boot=200, seed=3)
+    assert len(bins) >= 4 and bins[-1]["outage_bin"] == ">24 h"
+    tiers = outage_duration_tier_falsification(y_cliff, outage_h, weather, storm_id)
+    assert tiers["tier_025_4"]["p_value"] > 0.05 and tiers["tier_4_24"]["p_value"] > 0.05
+    assert tiers["tier_gt24"]["coef_min"] > 350.0 and tiers["tier_gt24"]["p_value"] < 0.001
+    print(
+        f"[PASS] traits_targeting_outage_tiers: null_trait p={res_null['p_value']:.3f}, "
+        f"hit_rate=(rand {hit_rand['hit_rate_pct']:.1f}% vs signal {hit_sig['hit_rate_pct']:.1f}%), "
+        f">24h cliff=+{tiers['tier_gt24']['coef_min']:.0f} min (p={tiers['tier_gt24']['p_value']:.4f})"
+    )
+
+
 def main() -> None:
     verify_synthetic_control()
     verify_baseline_metrics()
     verify_within_storm_repeatability()
     verify_cv_outages_and_exposure()
     verify_twoway_city_effects()
+    verify_traits_targeting_and_outage_tiers()
     print("\nALL SYNTHETIC VERIFICATION CHECKS PASSED.")
 
 

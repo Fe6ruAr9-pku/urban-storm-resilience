@@ -1,6 +1,6 @@
-# Urban resilience to heavy rain fails to repeat across storms
+# Storm scale overrides urban resilience in daily human activity
 
-Representative analysis code accompanying the manuscript *"Urban resilience to heavy rain fails to repeat across storms"*.
+Representative analysis code accompanying the manuscript *"Storm scale overrides urban resilience in daily human activity"*.
 
 ## Overview
 
@@ -9,15 +9,16 @@ This repository provides clean, self-contained reference implementations of the 
 1. **Synthetic control and moving-block bootstrap disruption** (`src/synthetic_control.py`, Methods *Synthetic controls and ordinary days*): non-negative sum-to-one synthetic control estimation (`scm_simplex`), three blinded pre-storm quality gates (pre-storm bias, held-out RMSE skill, and 50% maximum donor weight cap), moving-block bootstrap clipped acute loss, and ordinary-day baseline subtraction across split-half activity series.
 2. **Pre-event-baseline metrics and detectable shock benchmarking** (`src/baseline_metrics.py`, Methods *Pre-event metrics and shock detection*): weekday/weekend 14-day pre-event baselines, maximum impact, recovery time, total performance loss, and matched leave-one-year-out 95th-percentile exceedance benchmarking.
 3. **Within-storm repeatability and upper bounds** (`src/within_storm_repeatability.py`, Methods *Within-storm city repeatability bounds*): cross-half severity residualization, within-storm demeaning, label-agnostic 30-day pair exclusion, cross-half city and forward covariance statistics (`Q`), within-storm city-label permutations, fixed-storm trait injection, storm-system bootstrap resampling, and predictive variance share bounds (`r_m^2`).
-4. **Storm-grouped cross-validation, power-outage mediation, and exposure stock** (`src/cross_validation_and_outages.py`, Methods *Cross-validation, outages and exposure*): 5-fold storm-system cross-validation scored as a share of reliable cross-half variance (`S`), delete-one-storm jackknife confidence intervals, storm-structured block shuffles, within-storm partial correlation of outage-implied loss controlling for storm severity and exposure, and exponentially decayed recent-exposure stock (`H_e`, 5-year half-life, >30-day lag).
+4. **Storm-grouped cross-validation, power-outage mediation, and exposure stock** (`src/cross_validation_and_outages.py`, Methods *Cross-validation, power outages and recent exposure*): 5-fold storm-system cross-validation scored as a share of reliable cross-half variance (`S`), delete-one-storm jackknife confidence intervals, storm-structured block shuffles, within-storm partial correlation of outage-implied loss controlling for storm severity and exposure, and exponentially decayed recent-exposure stock (`H_e`, 5-year half-life, >30-day lag).
 5. **Two-way city fixed effects with empirical Bayes shrinkage** (`src/twoway_city_effects.py`, Methods *City climate and two-way city effects*): bipartite city-storm connected components, exact within-storm projection and eigen-decomposed sparse-graph sampling variances, empirical Bayes shrinkage (`tilde_gamma_c`), and pair-rule cluster splitting.
+6. **City-trait sweep, worst-quintile targeting, and outage-duration cliffs** (`src/city_traits_targeting_and_outage_tiers.py`, Methods *City traits, targeting and outage tiers*; Supplementary Tables S15 and S16): standardized within-storm regressions with CR1 storm-clustered standard errors across static and historical city predictors, operational worst-20% targeting hit rates with storm-system bootstrap intervals, and cross-hazard excess outage-duration bin summaries plus meteorological-control tier falsification past 24-hour outages.
 
 ## Data availability and commercial data notice
 
 **No raw data or commercial mobility records are included in this repository.**
 
 - **Commercial mobility panel (restricted)**: Daily point-of-interest visit counts were obtained from Advan Research (Weekly Patterns Plus) via Dewey Data (`https://doi.org/10.82551/c103-n851`). Under the commercial vendor license, raw visit records and point-of-interest files cannot be redistributed. Researchers may request academic access directly from Dewey Data.
-- **Public datasets**: All meteorological, traffic, power-outage, demographic, and federal risk datasets used in the study are publicly available from their original providers:
+- **Public datasets**: All meteorological, traffic, power-outage, demographic, socioeconomic, and federal risk datasets used in the study are publicly available from their original providers:
   - **ERA5-Land hourly precipitation and snowfall**: Copernicus Climate Data Store (`https://doi.org/10.5194/essd-13-4349-2021`)
   - **Multi-Radar Multi-Sensor (MRMS) precipitation**: NOAA / NSSL (`https://doi.org/10.1175/bams-d-14-00174.1`)
   - **HURDAT2 tropical cyclone best tracks**: NOAA National Hurricane Center (`https://doi.org/10.1175/mwr-d-12-00254.1`)
@@ -28,7 +29,7 @@ This repository provides clean, self-contained reference implementations of the 
   - **Federal disaster declarations**: OpenFEMA Disaster Declarations Summaries v2 (`https://www.fema.gov/openfema-data-page/disaster-declarations-summaries-v2`)
   - **National Risk Index (NRI)**: FEMA (`https://hazards.fema.gov/nri/data-resources`)
   - **Social Vulnerability Index (SVI)**: CDC/ATSDR (`https://doi.org/10.2202/1547-7355.1792`)
-  - **2020 Census population and 2023 CBSA delineations**: U.S. Census Bureau (`https://www.census.gov/geographies/reference-files/time-series/demo/metro-micro/delineation-files.html`)
+  - **2020 Census population, 2018–2022 American Community Survey median household income, and 2023 CBSA delineations**: U.S. Census Bureau (`https://www.census.gov/geographies/reference-files/time-series/demo/metro-micro/delineation-files.html`)
 
 ## Environment setup
 
@@ -51,7 +52,8 @@ Expected runtime: < 5 seconds on a standard desktop CPU. The script confirms:
 - Pre-event baseline metrics and leave-one-year-out exceedance calibration;
 - Zero-mean null behavior and positive-trait recovery for within-storm cross-half covariance (`Q`), 30-day pair exclusion, and `r_4^2` upper bounds;
 - Unbiased out-of-sample cross-half variance share (`S`), partial-correlation attenuation under mediating outages, and exact exponential-decay stock (`H_e`);
-- Recovery of shrunk two-way city effects and sparse-graph sampling variances on bipartite city-storm networks.
+- Recovery of shrunk two-way city effects and sparse-graph sampling variances on bipartite city-storm networks;
+- Null vs protective within-storm city-trait recovery, worst-20% operational targeting hit rates against random 20% chance, and nonlinear >24-hour outage cliff detection after meteorological controls.
 
 ## Repository structure
 
@@ -66,7 +68,8 @@ Expected runtime: < 5 seconds on a standard desktop CPU. The script confirms:
 │   ├── baseline_metrics.py
 │   ├── within_storm_repeatability.py
 │   ├── cross_validation_and_outages.py
-│   └── twoway_city_effects.py
+│   ├── twoway_city_effects.py
+│   └── city_traits_targeting_and_outage_tiers.py
 └── scripts/
     └── run_synthetic_verification.py
 ```
